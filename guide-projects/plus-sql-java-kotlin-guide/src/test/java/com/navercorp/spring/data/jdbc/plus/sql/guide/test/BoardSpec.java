@@ -22,7 +22,6 @@ import static com.navercorp.fixturemonkey.api.expression.JavaGetterMethodPropert
 import static com.navercorp.spring.data.jdbc.plus.sql.guide.test.ArbitrarySpec.UNIQUE_LONG;
 import static java.util.stream.Collectors.toMap;
 
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.UUID;
@@ -84,20 +83,7 @@ class BoardSpec {
 						javaGetter(Board::posts).allIndex(Post.class).into(Post::configMap),
 						CONFIG_MAP_ARBITRARY
 					)
-					.thenApply((board, boardArbitraryBuilder) -> {
-						boardArbitraryBuilder
-							.set(javaGetter(Board::labels), new LinkedHashSet(board.labels()))
-							.set(
-								javaGetter(Board::configMap),
-								board.configMap().entrySet().stream()
-									.collect(
-										toMap(
-											entry -> entry.getValue().configKey(),
-											Entry::getValue
-										)
-									)
-							);
-					})
+					.set(javaGetter(Board::configMap), CONFIG_MAP_ARBITRARY)
 			);
 	}
 
