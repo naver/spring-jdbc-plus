@@ -45,7 +45,6 @@ import org.springframework.data.jdbc.core.convert.QueryMapper;
 import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mapping.PersistentPropertyPath;
 import org.springframework.data.mapping.context.InvalidPersistentPropertyPath;
-import org.springframework.data.mapping.context.MappingContext;
 import org.springframework.data.relational.core.dialect.Dialect;
 import org.springframework.data.relational.core.dialect.RenderContextFactory;
 import org.springframework.data.relational.core.mapping.AggregatePath;
@@ -129,6 +128,7 @@ public class SqlGenerator {
 
 	private final RelationalPersistentEntity<?> entity;
 	private final RelationalMappingContext mappingContext;
+	private final JdbcConverter converter;
 	private final RenderContext renderContext;
 
 	private final SqlContexts sqlContext;
@@ -175,6 +175,7 @@ public class SqlGenerator {
 		Dialect dialect
 	) {
 		this.mappingContext = mappingContext;
+		this.converter = converter;
 		this.entity = entity;
 		this.sqlContext = new SqlContext(entity);
 		this.renderContext = new RenderContextFactory(dialect).createRenderContext();
@@ -197,6 +198,7 @@ public class SqlGenerator {
 		SqlContexts sqlContexts
 	) {
 		this.mappingContext = mappingContext;
+		this.converter = converter;
 		this.entity = entity;
 		this.columns = new Columns(entity, mappingContext, converter);
 		this.renderContext = new RenderContextFactory(dialect).createRenderContext();
@@ -781,25 +783,14 @@ public class SqlGenerator {
 				AggregatePath aggregatePath = mappingContext.getAggregatePath(
 					mappingContext.getPersistentPropertyPath(columnName.getReference(), entity.getTypeInformation()));
 
-				includeColumnAndJoin(aggregatePath, pathFilter, joins, columns);
+				includeColumnAndJoin(aggregatePath, pathFilter, joins, columns, table);
 			} catch (InvalidPersistentPropertyPath e) {
 				columns.add(Column.create(columnName, table));
 			}
 		}
 
 		if (columns.isEmpty()) {
-
-			for (PersistentPropertyPath<RelationalPersistentProperty> path : mappingContext
-				.findPersistentPropertyPaths(entity.getType(), Predicates.isTrue())) {
-
-				AggregatePath aggregatePath = mappingContext.getAggregatePath(path);
-
-				if (pathFilter.test(aggregatePath)) {
-					continue;
-				}
-
-				includeColumnAndJoin(aggregatePath, pathFilter, joins, columns);
-			}
+			addColumns(entity, pathFilter, joins, columns, table);
 		}
 
 		for (SqlIdentifier keyColumn : keyColumns) {
@@ -809,30 +800,56 @@ public class SqlGenerator {
 		return new Projection(columns, Joins.of(joins));
 	}
 
-	private void includeColumnAndJoin(AggregatePath aggregatePath, Predicate<AggregatePath> pathFilter,
-		Collection<Join> joins, Collection<Expression> columns) {
+	private void addColumns(RelationalPersistentEntity<?> entity, Predicate<AggregatePath> pathFilter,
+		Collection<Join> joins, Collection<Expression> columns, Table table) {
 
-		if (aggregatePath.isEmbedded()) {
+		for (PersistentPropertyPath<RelationalPersistentProperty> path : mappingContext
+			.findPersistentPropertyPaths(entity.getType(), Predicates.isTrue())) {
 
-			RelationalPersistentEntity<?> entity = aggregatePath.getRequiredLeafEntity();
+			AggregatePath aggregatePath = mappingContext.getAggregatePath(path);
 
-			for (RelationalPersistentProperty property : entity) {
-
-				AggregatePath nested = aggregatePath.append(property);
-
-				if (pathFilter.test(nested)) {
-					continue;
-				}
-
-				includeColumnAndJoin(nested, pathFilter, joins, columns);
+			if (pathFilter.test(aggregatePath)) {
+				continue;
 			}
 
+			includeColumnAndJoin(aggregatePath, pathFilter, joins, columns, table);
+		}
+	}
+
+	private void addColumns(AggregatePath path, RelationalPersistentEntity<?> entity,
+		Predicate<AggregatePath> pathFilter, Collection<Join> joins, Collection<Expression> columns, Table table) {
+
+		for (RelationalPersistentProperty property : entity) {
+
+			AggregatePath nested = path.append(property);
+
+			if (pathFilter.test(nested)) {
+				continue;
+			}
+
+			includeColumnAndJoin(nested, pathFilter, joins, columns, table);
+		}
+	}
+
+	private void includeColumnAndJoin(AggregatePath path, Predicate<AggregatePath> pathFilter, Collection<Join> joins,
+		Collection<Expression> columns, Table table) {
+
+		RelationalPersistentProperty property = path.getRequiredLeafProperty();
+
+		Association association = Association.detect(property, converter);
+		if (association != null && association.isComplexIdentifier()) {
+			addColumns(path, association.getRequiredTargetIdentifierEntity(), pathFilter, joins, columns, table);
 			return;
 		}
 
-		joins.addAll(getJoins(aggregatePath));
+		if (path.isEmbedded()) {
+			addColumns(path, path.getRequiredLeafEntity(), pathFilter, joins, columns, table);
+			return;
+		}
 
-		Column column = getColumn(aggregatePath);
+		joins.addAll(getJoins(path));
+
+		Column column = getColumn(path);
 		if (column != null) {
 			columns.add(column);
 		}
@@ -911,9 +928,11 @@ public class SqlGenerator {
 			.findPersistentPropertyPaths(entity.getType(), p -> true)) {
 
 			AggregatePath extPath = mappingContext.getAggregatePath(path);
-			Column column = getColumn(extPath);
-			if (column != null) {
-				columnExpressions.add(getColumnExpression(extPath, column));
+			for (AggregatePath columnPath : getColumnPaths(extPath)) {
+				Column column = getColumn(columnPath);
+				if (column != null) {
+					columnExpressions.add(getColumnExpression(columnPath, column));
+				}
 			}
 		}
 
@@ -946,9 +965,11 @@ public class SqlGenerator {
 				joinTables.add(join);
 			}
 
-			Column column = getColumn(extPath);
-			if (column != null) {
-				columnExpressions.add(getColumnExpression(extPath, column));
+			for (AggregatePath columnPath : getColumnPaths(extPath)) {
+				Column column = getColumn(columnPath);
+				if (column != null) {
+					columnExpressions.add(getColumnExpression(columnPath, column));
+				}
 			}
 		}
 
@@ -1010,7 +1031,10 @@ public class SqlGenerator {
 					column = sqlContext.getAnyReverseColumn(extPath);
 				}
 			} else {
-				column = sqlContext.getColumn(extPath);
+				column = null;
+				for (AggregatePath columnPath : getColumnPaths(extPath)) {
+					columnExpressions.add(sqlContext.getColumn(columnPath));
+				}
 			}
 
 			if (column != null) {
@@ -1022,6 +1046,32 @@ public class SqlGenerator {
 		SelectBuilder.SelectJoin baseSelect = selectBuilder.from(table);
 
 		return this.render(addJoins(baseSelect, Joins.of(joinTables)).build());
+	}
+
+	private List<AggregatePath> getColumnPaths(AggregatePath path) {
+
+		Association association = Association.detect(path.getRequiredLeafProperty(), converter);
+		if (association == null || !association.isComplexIdentifier()) {
+			return List.of(path);
+		}
+
+		List<AggregatePath> paths = new ArrayList<>();
+		addIdentifierColumnPaths(path, association.getRequiredTargetIdentifierEntity(), paths);
+		return paths;
+	}
+
+	private void addIdentifierColumnPaths(AggregatePath path, RelationalPersistentEntity<?> identifierEntity,
+		List<AggregatePath> paths) {
+
+		for (RelationalPersistentProperty property : identifierEntity) {
+
+			AggregatePath nested = path.append(property);
+			if (nested.isEmbedded()) {
+				addIdentifierColumnPaths(nested, nested.getRequiredLeafEntity(), paths);
+			} else {
+				paths.add(nested);
+			}
+		}
 	}
 
 	/**
@@ -1805,8 +1855,7 @@ public class SqlGenerator {
 	 * @author Jens Schauder
 	 */
 	static class Columns {
-		private final MappingContext<RelationalPersistentEntity<?>, RelationalPersistentProperty>
-			mappingContext;
+		private final RelationalMappingContext mappingContext;
 		private final JdbcConverter converter;
 
 		private final List<SqlIdentifier> columnNames = new ArrayList<>();
@@ -1819,7 +1868,7 @@ public class SqlGenerator {
 
 		Columns(
 			RelationalPersistentEntity<?> entity,
-			MappingContext<RelationalPersistentEntity<?>, RelationalPersistentProperty> mappingContext,
+			RelationalMappingContext mappingContext,
 			JdbcConverter converter
 		) {
 
@@ -1846,9 +1895,20 @@ public class SqlGenerator {
 
 			entity.doWithAll(property -> {
 
-				// the referencing column of referenced entity is expected to be on the other side
-				// of the relation
+				if (Association.isAssociation(property)) {
+
+					Association association = Association.from(property, converter);
+					if (association.isComplexIdentifier()) {
+						populateColumnNameCache(association.getRequiredTargetIdentifierEntity(),
+							prefix + property.getEmbeddedPrefix());
+						return;
+					}
+				}
+
 				if (!property.isEntity()) {
+
+					// the referencing column of referenced entity is expected to be on the other side
+					// of the relation
 					initSimpleColumnName(property, prefix);
 				} else if (property.isEmbedded()) {
 					initEmbeddedColumnNames(property, prefix);
