@@ -1,7 +1,6 @@
 package com.navercorp.spring.data.jdbc.plus.support.parametersource;
 
 import java.sql.JDBCType;
-import java.sql.SQLType;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -11,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.TypeInformation;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
 import org.springframework.data.jdbc.core.mapping.JdbcValue;
+import org.springframework.data.jdbc.support.JdbcUtil;
 import org.springframework.data.mapping.PersistentPropertyAccessor;
 import org.springframework.data.relational.core.mapping.AggregatePath;
 import org.springframework.data.relational.core.mapping.RelationalMappingContext;
@@ -51,19 +51,15 @@ public class SoftDeleteSqlParametersFactory {
 	) {
 		return doWithIdentifiers(domainType, (columns, idProperty, complexId) -> {
 
-			SqlIdentifierParameterSource parameterSource = new SqlIdentifierParameterSource();
+			ParameterSourceHolder holder = new ParameterSourceHolder();
 			BiFunction<Object, AggregatePath, Object> valueExtractor = getIdMapper(complexId);
 
-			columns.forEach((ap, ci) -> addConvertedPropertyValue( //
-				parameterSource, //
-				ap.getRequiredLeafProperty(), //
-				valueExtractor.apply(id, ap), //
-				ci.name() //
-			));
+			columns.forEach((ap, ci) -> holder.addValue(ci.name(), //
+				ap.getRequiredLeafProperty(), valueExtractor.apply(id, ap)));
 
-			addSoftDeletePropertyValue(softDeleteProperty, parameterSource);
+			addSoftDeletePropertyValue(softDeleteProperty, holder.getParameterSource());
 
-			return parameterSource;
+			return holder.getParameterSource();
 		});
 	}
 
@@ -76,22 +72,18 @@ public class SoftDeleteSqlParametersFactory {
 	) {
 		return doWithIdentifiers(domainType, (columns, idProperty, complexId) -> {
 
-			SqlIdentifierParameterSource parameterSource = new SqlIdentifierParameterSource();
+			ParameterSourceHolder holder = new ParameterSourceHolder();
 			BiFunction<Object, AggregatePath, Object> valueExtractor = getIdMapper(complexId);
 
-			columns.forEach((ap, ci) -> addConvertedPropertyValue( //
-				parameterSource, //
-				ap.getRequiredLeafProperty(), //
-				valueExtractor.apply(id, ap), //
-				ci.name() //
-			));
+			columns.forEach((ap, ci) -> holder.addValue(ci.name(), //
+				ap.getRequiredLeafProperty(), valueExtractor.apply(id, ap)));
 
-			parameterSource.addValue(versionPropertyName, previousVersion);
-			addVersionToUpdatePropertyValue(domainType, previousVersion, parameterSource);
+			holder.getParameterSource().addValue(versionPropertyName, previousVersion);
+			addVersionToUpdatePropertyValue(domainType, previousVersion, holder);
 
-			addSoftDeletePropertyValue(softDeleteProperty, parameterSource);
+			addSoftDeletePropertyValue(softDeleteProperty, holder.getParameterSource());
 
-			return parameterSource;
+			return holder.getParameterSource();
 		});
 	}
 
@@ -111,8 +103,7 @@ public class SoftDeleteSqlParametersFactory {
 
 		return doWithIdentifiers(domainType, (columns, idProperty, complexId) -> {
 
-			SqlIdentifierParameterSource parameterSource = new SqlIdentifierParameterSource();
-
+			ParameterSourceHolder holder = new ParameterSourceHolder();
 			BiFunction<Object, AggregatePath, Object> valueExtractor = getIdMapper(complexId);
 
 			List<@Nullable Object> parameterValues = new ArrayList<>(ids instanceof Collection<?> c ? c.size() : 16);
@@ -120,38 +111,36 @@ public class SoftDeleteSqlParametersFactory {
 			if (complexId == null || columns.size() == 1) {
 
 				for (Object id : ids) {
-
-					columns.forEach((ap, ci) -> {
-						JdbcValue writeValue = getWriteValue(
-							ap.getRequiredLeafProperty(),
-							valueExtractor.apply(id, ap)
-						);
-						parameterValues.add(writeValue.getValue());
-					});
+					appendIdentifier(holder, columns, id, valueExtractor, parameterValues);
 				}
 			} else {
 				for (Object id : ids) {
 
-					@Nullable
-					Object[] tupleList = new Object[columns.size()];
-
-					int i = 0; // @checkstyle:ignore
-					for (AggregatePath path : columns.paths()) {
-						tupleList[i++] = getWriteValue(
-							path.getRequiredLeafProperty(),
-							valueExtractor.apply(id, path)
-						).getValue();
-					}
-
-					parameterValues.add(tupleList);
+					List<@Nullable Object> tuple = new ArrayList<>(columns.size());
+					appendIdentifier(holder, columns, id, valueExtractor, tuple);
+					parameterValues.add(tuple.toArray(new Object[0]));
 				}
 			}
 
-			parameterSource.addValue(SqlGenerator.IDS_SQL_PARAMETER, parameterValues);
+			holder.getParameterSource().addValue(SqlGenerator.IDS_SQL_PARAMETER, parameterValues);
 
-			addSoftDeletePropertyValue(softDeleteProperty, parameterSource);
+			addSoftDeletePropertyValue(softDeleteProperty, holder.getParameterSource());
 
-			return parameterSource;
+			return holder.getParameterSource();
+		});
+	}
+
+	private static void appendIdentifier(
+		ParameterSourceHolder holder,
+		AggregatePath.ColumnInfos columns,
+		Object id,
+		BiFunction<Object, AggregatePath, Object> valueExtractor,
+		List<@Nullable Object> tuple
+	) {
+
+		columns.forEach((ap, ci) -> {
+			JdbcValue writeValue = holder.getWriteValue(ap.getRequiredLeafProperty(), valueExtractor.apply(id, ap));
+			tuple.add(writeValue.getValue());
 		});
 	}
 
@@ -181,33 +170,6 @@ public class SoftDeleteSqlParametersFactory {
 		return (RelationalPersistentEntity<S>)context.getRequiredPersistentEntity(domainType);
 	}
 
-	/**
-	 * COPY {@link org.springframework.data.jdbc.core.convert.SqlParametersFactory#addConvertedPropertyValue}
-	 */
-	private void addConvertedPropertyValue(
-		SqlIdentifierParameterSource parameterSource,
-		RelationalPersistentProperty property,
-		@Nullable Object value,
-		SqlIdentifier name
-	) {
-
-		addConvertedValue(
-			parameterSource,
-			value,
-			name,
-			converter.getColumnType(property),
-			converter.getTargetSqlType(property)
-		);
-	}
-
-	private JdbcValue getWriteValue(RelationalPersistentProperty property, @Nullable Object value) {
-		return converter.writeJdbcValue(
-			value,
-			converter.getColumnType(property),
-			converter.getTargetSqlType(property)
-		);
-	}
-
 	private <T> T doWithIdentifiers(Class<?> domainType, IdentifierCallback<T> callback) {
 
 		RelationalPersistentEntity<?> entity = context.getRequiredPersistentEntity(domainType);
@@ -224,22 +186,10 @@ public class SoftDeleteSqlParametersFactory {
 			@Nullable RelationalPersistentEntity<?> complexId);
 	}
 
-	private void addConvertedValue(
-		SqlIdentifierParameterSource parameterSource,
-		@Nullable Object value,
-		SqlIdentifier paramName,
-		Class<?> javaType,
-		SQLType sqlType
-	) {
-
-		JdbcValue jdbcValue = converter.writeJdbcValue(value, javaType, sqlType);
-		parameterSource.addValue(paramName, jdbcValue);
-	}
-
 	private <S> void addVersionToUpdatePropertyValue(
 		Class<S> domainType,
 		Number previousVersion,
-		SqlIdentifierParameterSource parameterSource
+		ParameterSourceHolder holder
 	) {
 		RelationalPersistentEntity<S> persistentEntity = getRequiredPersistentEntity(domainType);
 
@@ -247,12 +197,7 @@ public class SoftDeleteSqlParametersFactory {
 			if (property.isVersionProperty()) {
 				SqlIdentifier paramName = property.getColumnName();
 
-				addConvertedPropertyValue(
-					parameterSource,
-					property,
-					previousVersion.longValue() + 1,
-					paramName
-				);
+				holder.addValue(paramName, property, previousVersion.longValue() + 1);
 			}
 		});
 	}
@@ -278,5 +223,43 @@ public class SoftDeleteSqlParametersFactory {
 				JDBCType.VARCHAR.getVendorTypeNumber()
 			);
 		}
+	}
+
+	class ParameterSourceHolder {
+
+		private final SqlIdentifierParameterSource parameterSource = new SqlIdentifierParameterSource();
+
+		public void addValue(RelationalPersistentProperty property, @Nullable Object value) {
+			addValue(property.getColumnName(), property, value);
+		}
+
+		public void addValue(SqlIdentifier paramName, RelationalPersistentProperty property, @Nullable Object value) {
+
+			JdbcValue jdbcValue = getWriteValue(property, value);
+			parameterSource.addValue(paramName, jdbcValue);
+		}
+
+		public void addValue(SqlIdentifier paramName, @Nullable Object value, Class<?> javaType) {
+
+			JdbcValue jdbcValue = converter.writeJdbcValue(value, javaType, JdbcUtil.targetSqlTypeFor(javaType));
+			parameterSource.addValue(paramName, jdbcValue);
+		}
+
+		JdbcValue getWriteValue(RelationalPersistentProperty property, @Nullable Object value) {
+			return converter.writeJdbcValue(
+				value,
+				converter.getColumnType(property),
+				converter.getTargetSqlType(property)
+			);
+		}
+
+		public void addAll(ParameterSourceHolder others) {
+			this.parameterSource.addAll(others.parameterSource);
+		}
+
+		public SqlIdentifierParameterSource getParameterSource() {
+			return parameterSource;
+		}
+
 	}
 }
