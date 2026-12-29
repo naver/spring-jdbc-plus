@@ -12,7 +12,6 @@ repositories {
 }
 
 dependencies {
-    implementation "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21"
     implementation "io.spring.gradle:dependency-management-plugin:1.1.7"
     implementation "org.jreleaser:org.jreleaser.gradle.plugin:1.27.0"
 }
