@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.jdbc.core.mapping.JdbcValue;
 import org.springframework.data.relational.core.sql.SqlIdentifier;
 import org.springframework.jdbc.core.namedparam.AbstractSqlParameterSource;
 
@@ -43,6 +44,10 @@ class SqlIdentifierParameterSource
 	implements MutableSqlIdentifierParameterSource {
 	private final Set<SqlIdentifier> identifiers = new HashSet<>();
 	private final Map<String, @Nullable Object> namesToValues = new HashMap<>();
+
+	public void addValue(SqlIdentifier paramName, JdbcValue jdbcValue) {
+		addValue(paramName, jdbcValue.getValue(), jdbcValue.getJdbcType().getVendorTypeNumber());
+	}
 
 	@Override
 	public boolean hasValue(String paramName) {
