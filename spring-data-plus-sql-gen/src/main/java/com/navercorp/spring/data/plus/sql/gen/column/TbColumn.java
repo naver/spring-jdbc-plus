@@ -36,7 +36,7 @@ public final class TbColumn {
 	 * @param aggregatePath        the aggregate path
 	 */
 	TbColumn(AggregatePath aggregatePath) {
-		this.path = aggregatePath.getRequiredPersistentPropertyPath().toDotPath();
+		this.path = aggregatePath.toDotPath();
 		this.column = aggregatePath.getColumnInfo().name().getReference();
 		this.alias = aggregatePath.getColumnInfo().alias().getReference();
 	}
