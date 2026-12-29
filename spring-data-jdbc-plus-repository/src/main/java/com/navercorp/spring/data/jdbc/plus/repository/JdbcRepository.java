@@ -76,6 +76,8 @@ public interface JdbcRepository<T, ID>
 	 */
 	<S extends T> List<S> updateAll(Iterable<S> entities);
 
+	<S extends T> S upsert(S entity);
+
 	Stream<T> streamAll();
 
 	Stream<T> streamAll(Sort sort);

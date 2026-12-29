@@ -85,6 +85,12 @@ public class JdbcPlusRepository<T, ID> extends SimpleJdbcRepository<T, ID> imple
 		return entityOperations.updateAll(entities);
 	}
 
+	@Transactional
+	@Override
+	public <S extends T> S upsert(S instance) {
+		return entityOperations.upsert(instance);
+	}
+
 	@Override
 	public Stream<T> streamAll() {
 		return entityOperations.streamAll(entity.getType());
