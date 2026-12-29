@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.javaunit.autoparams.AutoSource;
-import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -158,7 +157,7 @@ class ConvertibleMapSqlParameterSourceTest {
 
 	static class TestFallbackParamSource implements FallbackParameterSource {
 		@Override
-		public boolean isFallback(@NotNull String paramName) {
+		public boolean isFallback(String paramName) {
 			return paramName.equals("none");
 		}
 
