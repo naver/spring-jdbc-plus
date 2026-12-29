@@ -16,8 +16,7 @@
 
 package com.navercorp.spring.data.jdbc.plus.support.convert;
 
-import javax.annotation.Nullable;
-
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.relational.core.mapping.AggregatePath;
 import org.springframework.data.relational.core.mapping.AggregatePathTraversal;
 import org.springframework.data.relational.core.sql.SqlIdentifier;
