@@ -36,7 +36,7 @@ public final class TbInfo {
 	 * @param aggregatePath        the path extension
 	 */
 	TbInfo(AggregatePath aggregatePath) {
-		this.path = aggregatePath.getRequiredPersistentPropertyPath().toDotPath();
+		this.path = aggregatePath.toDotPath();
 		this.table = aggregatePath.getTableInfo().qualifiedTableName().getReference();
 		String aliasValue = this.table;
 		if (aggregatePath.getTableInfo().tableAlias() != null) {
