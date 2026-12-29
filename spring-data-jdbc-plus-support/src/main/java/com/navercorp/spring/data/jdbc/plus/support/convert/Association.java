@@ -67,8 +67,7 @@ public class Association {
 
 		RelationalPersistentEntity<?> identifierEntity = context.getPersistentEntity(idType);
 
-		if (identifierEntity == null || !hasMultipleColumns(identifierEntity)
-			|| (converter instanceof MappingJdbcConverter mc
+		if (!hasMultipleColumns(identifierEntity) || (converter instanceof MappingJdbcConverter mc
 			&& mc.getConversions().hasCustomWriteTarget(idType.getType()))) {
 			return new Association(null);
 		}
