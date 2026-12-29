@@ -23,7 +23,7 @@ test {
 checkstyle {
     configFile = file("${project.rootDir}/rule/naver-checkstyle-rules.xml")
     configProperties = ["suppressionFile": "${project.rootDir}/rule/naver-checkstyle-suppressions.xml"]
-    toolVersion = "10.16.0"
+    toolVersion = "14.6.0"
     ignoreFailures = false
     maxErrors = 0
     maxWarnings = 0
@@ -32,6 +32,6 @@ checkstyle {
 dependencies {
     compileOnly("com.google.code.findbugs:jsr305:3.0.2")
     testCompileOnly("com.google.code.findbugs:jsr305:3.0.2")
-    compileOnly("org.jspecify:jspecify:1.0.0")
-    testCompileOnly("org.jspecify:jspecify:1.0.0")
+    compileOnly("org.jspecify:jspecify:1.0.1")
+    testCompileOnly("org.jspecify:jspecify:1.0.1")
 }
