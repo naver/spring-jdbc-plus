@@ -34,7 +34,6 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Pageable;
@@ -56,6 +55,7 @@ import org.springframework.data.relational.core.query.CriteriaDefinition;
 import org.springframework.data.relational.core.query.Query;
 import org.springframework.data.relational.core.sql.Aliased;
 import org.springframework.data.relational.core.sql.AssignValue;
+import org.springframework.data.relational.core.sql.Assignment;
 import org.springframework.data.relational.core.sql.Assignments;
 import org.springframework.data.relational.core.sql.BindMarker;
 import org.springframework.data.relational.core.sql.Column;
@@ -68,12 +68,10 @@ import org.springframework.data.relational.core.sql.Expression;
 import org.springframework.data.relational.core.sql.Expressions;
 import org.springframework.data.relational.core.sql.From;
 import org.springframework.data.relational.core.sql.Functions;
-import org.springframework.data.relational.core.sql.IdentifierProcessing;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.data.relational.core.sql.Insert;
 import org.springframework.data.relational.core.sql.InsertBuilder;
 import org.springframework.data.relational.core.sql.LockMode;
-import org.springframework.data.relational.core.sql.Named;
 import org.springframework.data.relational.core.sql.OrderByField;
 import org.springframework.data.relational.core.sql.SQL;
 import org.springframework.data.relational.core.sql.Select;
@@ -86,9 +84,9 @@ import org.springframework.data.relational.core.sql.Table;
 import org.springframework.data.relational.core.sql.TupleExpression;
 import org.springframework.data.relational.core.sql.Update;
 import org.springframework.data.relational.core.sql.UpdateBuilder;
+import org.springframework.data.relational.core.sql.Upsert;
 import org.springframework.data.relational.core.sql.Visitor;
 import org.springframework.data.relational.core.sql.render.RenderContext;
-import org.springframework.data.relational.core.sql.render.RenderNamingStrategy;
 import org.springframework.data.relational.core.sql.render.SqlRenderer;
 import org.springframework.data.util.Lazy;
 import org.springframework.data.util.Predicates;
@@ -144,8 +142,6 @@ public class SqlGenerator {
 
 	private final Lazy<String> updateSql = Lazy.of(this::createUpdateSql);
 	private final Lazy<String> updateWithVersionSql = Lazy.of(this::createUpdateWithVersionSql);
-
-	private final Lazy<String> upsertSql = Lazy.of(this::createUpsertSql);
 
 	private final Lazy<String> deleteByIdSql = Lazy.of(this::createDeleteByIdSql);
 	private final Lazy<String> deleteByIdInSql = Lazy.of(this::createDeleteByIdInSql);
@@ -476,6 +472,32 @@ public class SqlGenerator {
 		return createInsertSql(additionalColumns);
 	}
 
+	String getUpsert(Set<SqlIdentifier> additionalColumns) {
+		return render(createUpsertSql(additionalColumns));
+	}
+
+	private Upsert createUpsertSql(Set<SqlIdentifier> additionalColumns) {
+
+		Table table = getDmlTable();
+
+		Set<SqlIdentifier> columnNamesForInsert = new TreeSet<>(Comparator.comparing(SqlIdentifier::getReference));
+		columnNamesForInsert.addAll(columns.getInsertableColumns());
+		columnNamesForInsert.addAll(additionalColumns);
+
+		List<Column> idColumns = getDmlIdColumns();
+		List<SqlIdentifier> conflictColumns = idColumns.stream().map(Column::getName).toList();
+		columnNamesForInsert.addAll(conflictColumns);
+
+		List<Assignment> assignments = columnNamesForInsert.stream() //
+			.map(this::assignColumnValue) //
+			.collect(Collectors.toList());
+
+		return StatementBuilder.upsert(table) //
+			.insert(assignments) //
+			.onConflict(it -> it.with(idColumns).updateRemainingColumns()) //
+			.build();
+	}
+
 	/**
 	 * Create a {@code UPDATE … SET …} statement.
 	 *
@@ -493,17 +515,6 @@ public class SqlGenerator {
 	 */
 	String getUpdateWithVersion() {
 		return updateWithVersionSql.get();
-	}
-
-	/**
-	 * Create a {@code INSERT INTO … SET ID = :id,… ON DUPLICATE KEY UPDATE …} statement.
-	 * ON DUPLICATE KEY UPDATE of this statement supports MySQL Dialect.
-	 * Don't use it as it provides an experimental method.
-	 *
-	 * @return the statement as a {@link String}. Guaranteed to be not {@literal null}.
-	 */
-	String getUpsert() {
-		return upsertSql.get();
 	}
 
 	/**
@@ -1242,9 +1253,7 @@ public class SqlGenerator {
 
 		List<AssignValue> assignments = columns.getUpdatableColumns() //
 			.stream() //
-			.map(columnName -> Assignments.value( //
-				table.column(columnName), //
-				getBindMarker(columnName))) //
+			.map(this::assignColumnValue) //
 			.toList();
 
 		return Update.builder() //
@@ -1253,32 +1262,8 @@ public class SqlGenerator {
 			.where(equalityDmlIdWhereCondition());
 	}
 
-	private String createUpsertSql() {
-		Table table = getDmlTable();
-		RenderNamingStrategy namingStrategy = this.renderContext.getNamingStrategy();
-		IdentifierProcessing identifierProcessing = this.renderContext.getIdentifierProcessing();
-
-		String tableName = namingStrategy.getName(table).toSql(identifierProcessing);
-		String insertableAssignmentsSql = Stream.concat(
-				columns.idColumnNames.stream(),
-				columns.getInsertableColumns().stream()
-			)
-			.map(columnName -> {
-				String name = namingStrategy.getName(table.column(columnName)).toSql(identifierProcessing);
-				String bindMarkerName = ((Named)getBindMarker(columnName)).getName().toSql(identifierProcessing);
-				return name + " = " + bindMarkerName;
-			})
-			.collect(Collectors.joining(", "));
-		String updatableAssignmentsSql = columns.getUpdatableColumns().stream()
-			.map(columnName -> {
-				String name = namingStrategy.getName(table.column(columnName)).toSql(identifierProcessing);
-				String bindMarkerName = ((Named)getBindMarker(columnName)).getName().toSql(identifierProcessing);
-				return name + " = " + bindMarkerName;
-			})
-			.collect(Collectors.joining(", "));
-
-		return "INSERT INTO " + tableName + " SET " + insertableAssignmentsSql
-			+ " ON DUPLICATE KEY UPDATE " + updatableAssignmentsSql;
+	private AssignValue assignColumnValue(SqlIdentifier columnName) {
+		return Assignments.value(getDmlTable().column(columnName), getBindMarker(columnName));
 	}
 
 	private String createDeleteByIdSql() {
@@ -1522,6 +1507,10 @@ public class SqlGenerator {
 
 	private String render(Delete delete) {
 		return this.sqlRenderer.render(delete);
+	}
+
+	private String render(Upsert upsert) {
+		return this.sqlRenderer.render(upsert);
 	}
 
 	private Table getTable() {
