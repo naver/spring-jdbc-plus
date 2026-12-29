@@ -2,9 +2,13 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("spring.jdbc.plus.spring-bom-conventions")
-    id("org.jlleitschuh.gradle.ktlint") version "13.0.0"
+    id("org.jlleitschuh.gradle.ktlint") version "15.0.1"
     kotlin("jvm")
-    kotlin("plugin.spring") version "2.2.0"
+    kotlin("plugin.spring") version "2.2.21"
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 17
 }
 
 kotlin {
