@@ -60,6 +60,8 @@ class TbInfoTest {
 
 	@Table("n_order")
 	static class Order {
+		static final String CONSTANT = "constant";
+
 		@Id
 		Long id;
 
