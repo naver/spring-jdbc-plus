@@ -9,7 +9,7 @@ dependencies {
 
     api("org.springframework.data:spring-data-relational")
     api("org.springframework.data:spring-data-commons")
-    api("com.squareup:javapoet:1.13.0")
+    api("com.palantir.javapoet:javapoet:0.24.0")
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.junit.jupiter:junit-jupiter-api")

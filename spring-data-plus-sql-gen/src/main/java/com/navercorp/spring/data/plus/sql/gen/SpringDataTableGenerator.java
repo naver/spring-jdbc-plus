@@ -45,15 +45,15 @@ import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.RelationalMappingContext;
 import org.springframework.data.relational.core.mapping.Table;
 
-import com.squareup.javapoet.AnnotationSpec;
-import com.squareup.javapoet.ArrayTypeName;
-import com.squareup.javapoet.ClassName;
-import com.squareup.javapoet.FieldSpec;
-import com.squareup.javapoet.JavaFile;
-import com.squareup.javapoet.MethodSpec;
-import com.squareup.javapoet.ParameterizedTypeName;
-import com.squareup.javapoet.TypeName;
-import com.squareup.javapoet.TypeSpec;
+import com.palantir.javapoet.AnnotationSpec;
+import com.palantir.javapoet.ArrayTypeName;
+import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.FieldSpec;
+import com.palantir.javapoet.JavaFile;
+import com.palantir.javapoet.MethodSpec;
+import com.palantir.javapoet.ParameterizedTypeName;
+import com.palantir.javapoet.TypeName;
+import com.palantir.javapoet.TypeSpec;
 
 import com.navercorp.spring.data.plus.sql.gen.annotation.GeneratedTable;
 import com.navercorp.spring.data.plus.sql.gen.column.TbColumn;
@@ -111,7 +111,7 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 			.toString();
 		JavaFile javaFile = JavaFile.builder(packageName, typeSpec).build();
 
-		String fileName = packageName + "." + typeSpec.name;
+		String fileName = packageName + "." + typeSpec.name();
 		this.createSourceFile(this.processingEnv.getFiler(), fileName, javaFile);
 
 		this.generatedTypes.add(element.asType().toString());
@@ -201,12 +201,12 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 		MethodSpec.Builder allArgsConstructorBuilder = MethodSpec.constructorBuilder()
 			.addModifiers(Modifier.PUBLIC);
 		for (FieldSpec fieldSpec : fieldSpecs) {
-			if (fieldSpec.modifiers.contains(Modifier.STATIC)) {
+			if (fieldSpec.modifiers().contains(Modifier.STATIC)) {
 				continue;
 			}
 
-			allArgsConstructorBuilder.addParameter(fieldSpec.type, fieldSpec.name);
-			allArgsConstructorBuilder.addStatement("this.$N = $N", fieldSpec.name, fieldSpec.name);
+			allArgsConstructorBuilder.addParameter(fieldSpec.type(), fieldSpec.name());
+			allArgsConstructorBuilder.addStatement("this.$N = $N", fieldSpec.name(), fieldSpec.name());
 		}
 		methodSpecs.add(allArgsConstructorBuilder.build());
 
@@ -223,31 +223,31 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 					+ "relationalMappingContext.getAggregatePath(entity)");
 
 		for (FieldSpec fieldSpec : fieldSpecs) {
-			if (fieldSpec.modifiers.contains(Modifier.STATIC)) {
+			if (fieldSpec.modifiers().contains(Modifier.STATIC)) {
 				continue;
 			}
 
-			if (fieldSpec.type.toString().equals(TbInfo.class.getName())) {
+			if (fieldSpec.type().toString().equals(TbInfo.class.getName())) {
 				transformConstructorBuilder.addStatement(
 					"this.$N = com.navercorp.spring.data.plus.sql.gen.column.TbInfo.create("
 						+ "aggregatePath)", TABLE_INFO_FIELD_NAME);
 				continue;
 			}
 
-			String fieldName = fieldSpec.name;
+			String fieldName = fieldSpec.name();
 			transformConstructorBuilder.addStatement(
 				"org.springframework.data.relational.core.mapping.AggregatePath "
 					+ "$NPropertyPath = "
 					+ "aggregatePath.append(entity.getRequiredPersistentProperty($S))",
 				fieldName, fieldName);
-			if (fieldSpec.type.toString().equals(TbColumn.class.getName())) {
+			if (fieldSpec.type().toString().equals(TbColumn.class.getName())) {
 				transformConstructorBuilder.addStatement(
 					"this.$N = com.navercorp.spring.data.plus.sql.gen.column.TbColumn.create("
 						+ "$NPropertyPath)", fieldName, fieldName);
 			} else {
 				transformConstructorBuilder.addStatement(
 					"this.$N = new $N($NPropertyPath)",
-					fieldName, fieldSpec.type.toString(), fieldName);
+					fieldName, fieldSpec.type().toString(), fieldName);
 			}
 		}
 		methodSpecs.add(transformConstructorBuilder.build());
@@ -260,11 +260,11 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 					+ "entity = aggregatePath.getLeafEntity()");
 
 		for (FieldSpec fieldSpec : fieldSpecs) {
-			if (fieldSpec.modifiers.contains(Modifier.STATIC)) {
+			if (fieldSpec.modifiers().contains(Modifier.STATIC)) {
 				continue;
 			}
 
-			if (fieldSpec.type.toString().equals(TbInfo.class.getName())) {
+			if (fieldSpec.type().toString().equals(TbInfo.class.getName())) {
 				pathConstructorBuilder.addStatement(
 					"this.$N = com.navercorp.spring.data.plus.sql.gen.column.TbInfo"
 						+ ".create(aggregatePath)",
@@ -272,20 +272,20 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 				continue;
 			}
 
-			String fieldName = fieldSpec.name;
+			String fieldName = fieldSpec.name();
 			pathConstructorBuilder.addStatement(
 				"org.springframework.data.relational.core.mapping.AggregatePath "
 					+ "$NPropertyPath = "
 					+ "aggregatePath.append(entity.getRequiredPersistentProperty($S))",
 				fieldName, fieldName);
-			if (fieldSpec.type.toString().equals(TbColumn.class.getName())) {
+			if (fieldSpec.type().toString().equals(TbColumn.class.getName())) {
 				pathConstructorBuilder.addStatement(
 					"this.$N = com.navercorp.spring.data.plus.sql.gen.column.TbColumn.create("
 						+ "$NPropertyPath)", fieldName, fieldName);
 			} else {
 				pathConstructorBuilder.addStatement(
 					"this.$N = new $N($NPropertyPath)",
-					fieldName, fieldSpec.type.toString(), fieldName);
+					fieldName, fieldSpec.type().toString(), fieldName);
 			}
 		}
 		methodSpecs.add(pathConstructorBuilder.build());
@@ -311,19 +311,19 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 		TypeName typeName = ClassName.get(fieldElement.asType());
 
 		if (typeName instanceof ParameterizedTypeName parameterizedTypeName) {
-			if (parameterizedTypeName.typeArguments.size() == 1) {    // List, Set
-				ClassName componentName = (ClassName)parameterizedTypeName.typeArguments.get(0);
+			if (parameterizedTypeName.typeArguments().size() == 1) {    // List, Set
+				ClassName componentName = (ClassName)parameterizedTypeName.typeArguments().get(0);
 				type = ClassName.get(
 					componentName.packageName(),
 					convertTableTypeName(componentName.simpleName()));
-			} else if (parameterizedTypeName.typeArguments.size() == 2) {    // Collection
-				ClassName componentName = (ClassName)parameterizedTypeName.typeArguments.get(1);
+			} else if (parameterizedTypeName.typeArguments().size() == 2) {    // Collection
+				ClassName componentName = (ClassName)parameterizedTypeName.typeArguments().get(1);
 				type = ClassName.get(
 					componentName.packageName(),
 					convertTableTypeName(componentName.simpleName()));
 			}
 		} else if (typeName instanceof ArrayTypeName arrayTypeName) {
-			ClassName componentName = (ClassName)arrayTypeName.componentType;
+			ClassName componentName = (ClassName)arrayTypeName.componentType();
 			type = ClassName.get(
 				componentName.packageName(),
 				convertTableTypeName(componentName.simpleName()));
