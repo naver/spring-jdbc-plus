@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS n_pay_hist (
   pay_amt BIGINT,
   PRIMARY KEY(pay_no, pay_hist_no));
 
+CREATE TABLE IF NOT EXISTS n_pay_receipt (
+  id INT AUTO_INCREMENT,
+  pay_no INT,
+  pay_hist_no INT,
+  PRIMARY KEY(id));
+
 CREATE TABLE IF NOT EXISTS cupn_pubt (
   pubt_no INT AUTO_INCREMENT,
   discount_amt DECIMAL(20, 2),

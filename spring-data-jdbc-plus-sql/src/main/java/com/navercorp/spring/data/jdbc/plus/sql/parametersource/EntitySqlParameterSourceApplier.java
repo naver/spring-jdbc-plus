@@ -22,6 +22,7 @@ import java.sql.SQLType;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.jdbc.core.mapping.JdbcValue;
 import org.springframework.data.mapping.PersistentProperty;
 import org.springframework.data.mapping.PersistentPropertyAccessor;
@@ -30,6 +31,7 @@ import org.springframework.data.relational.core.mapping.RelationalPersistentEnti
 import org.springframework.data.relational.core.mapping.RelationalPersistentProperty;
 import org.springframework.data.relational.core.sql.SqlIdentifier;
 
+import com.navercorp.spring.data.jdbc.plus.support.convert.Association;
 import com.navercorp.spring.data.jdbc.plus.support.parametersource.MutableSqlIdentifierParameterSource;
 
 /**
@@ -78,6 +80,22 @@ class EntitySqlParameterSourceApplier {
 
 			if (property.isEntity() && !property.isEmbedded()) {
 				return;
+			}
+
+			if (Association.isAssociation(property)) {
+
+				Association association = Association.from(property, this.jdbcConverter);
+				if (association.isComplexIdentifier()) {
+
+					Object value = propertyAccessor.getProperty(property);
+					if (value instanceof AggregateReference<?, ?> ar) {
+						value = ar.getId();
+					}
+
+					this.addParameterSource(parameterSource, value, association.getRequiredTargetIdentifierEntity(),
+						prefix + property.getEmbeddedPrefix());
+					return;
+				}
 			}
 
 			if (property.isEmbedded()) {
