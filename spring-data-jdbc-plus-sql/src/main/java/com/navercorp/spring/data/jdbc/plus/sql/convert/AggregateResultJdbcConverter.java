@@ -44,6 +44,7 @@ import org.springframework.data.jdbc.core.convert.Identifier;
 import org.springframework.data.jdbc.core.convert.JdbcTypeFactory;
 import org.springframework.data.jdbc.core.convert.MappingJdbcConverter;
 import org.springframework.data.jdbc.core.convert.RelationResolver;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.data.mapping.InstanceCreatorMetadata;
 import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mapping.Parameter;
@@ -72,6 +73,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.ObjectUtils;
 
+import com.navercorp.spring.data.jdbc.plus.support.convert.Association;
 import com.navercorp.spring.data.jdbc.plus.support.convert.PropertyPathUtils;
 
 /**
@@ -563,6 +565,15 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 			&& !property.isEmbedded();
 	}
 
+	private @Nullable RelationalPersistentEntity<?> getComplexIdentifierEntity(RelationalPersistentProperty property) {
+		Association association = Association.detect(property, this);
+		if (association == null || !association.isComplexIdentifier()) {
+			return null;
+		}
+
+		return association.getRequiredTargetIdentifierEntity();
+	}
+
 	/**
 	 * The interface Map parameter value provider.
 	 *
@@ -911,7 +922,7 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 		private void populateProperties(Map<String, Object> map, @Nullable Object idValue) {
 			entity.doWithAll(property -> {
 				// skip absent simple properties
-				if (isSimpleProperty(property)) {
+				if (isSimpleProperty(property) && getComplexIdentifierEntity(property) == null) {
 
 					if (!propertyValueProvider.hasProperty(property)) {
 						return;
@@ -930,6 +941,11 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 		@Nullable
 		private Object readOrLoadProperty(
 			@Nullable Object id, RelationalPersistentProperty property) {
+
+			RelationalPersistentEntity<?> identifierEntity = getComplexIdentifierEntity(property);
+			if (identifierEntity != null) {
+				return readComplexIdentifierFrom(property, identifierEntity);
+			}
 
 			if (property.isCollectionLike() && property.isEntity()) {
 				return new ArrayList<>();
@@ -951,6 +967,21 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 
 			Object value = propertyValueProvider.getPropertyValue(property);
 			return value != null ? readValue(value, property.getTypeInformation()) : null;
+		}
+
+		@Nullable
+		private Map<String, Object> readComplexIdentifierFrom(
+			RelationalPersistentProperty property, RelationalPersistentEntity<?> identifierEntity) {
+
+			SingleTableMapReadingContext newContext = new SingleTableMapReadingContext(
+				identifierEntity, rootPath, path.append(property), identifier, key,
+				propertyValueProvider.extendBy(property),
+				backReferencePropertyValueProvider.extendBy(property),
+				rowDocument
+			);
+
+			Map<String, Object> value = newContext.createInstanceInternal(null);
+			return value.isEmpty() ? null : value;
 		}
 
 		@Nullable
@@ -1111,6 +1142,11 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 		private Object readOrLoadProperty(
 			RelationalPersistentProperty property
 		) {
+			RelationalPersistentEntity<?> identifierEntity = getComplexIdentifierEntity(property);
+			if (identifierEntity != null) {
+				return readComplexIdentifierFrom(property, identifierEntity);
+			}
+
 			if (property.isMap()) {
 				return this.readMapFrom(property);
 			} else if (property.isCollectionLike() && property.isEntity()) {
@@ -1131,6 +1167,25 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 
 			Object value = getObjectFromResultSet(property.getName());
 			return value != null ? readValue(value, property.getTypeInformation()) : null;
+		}
+
+		@SuppressWarnings({"rawtypes", "unchecked"})
+		private @Nullable Object readComplexIdentifierFrom(
+			RelationalPersistentProperty property,
+			RelationalPersistentEntity<?> identifierEntity
+		) {
+			if (this.entityMap == null) {
+				return null;
+			}
+
+			Map<String, @Nullable Object> value = (Map<String, @Nullable Object>)this.entityMap.get(property.getName());
+			if (value == null) {
+				return null;
+			}
+
+			MapReadingContext<?> newContext = new MapReadingContext(identifierEntity, value, path.append(property));
+
+			return readValue(AggregateReference.to(newContext.createInstanceInternal()), property.getTypeInformation());
 		}
 
 		@SuppressWarnings("unchecked")
