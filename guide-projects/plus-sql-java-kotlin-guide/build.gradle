@@ -9,7 +9,6 @@ plugins {
 kotlin {
     compilerOptions {
         javaParameters = true
-        freeCompilerArgs.addAll("-Xjsr305=strict")
         jvmTarget = JvmTarget.JVM_17
     }
 }

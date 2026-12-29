@@ -3,8 +3,7 @@ package com.navercorp.spring.data.jdbc.plus.sql.guide.pay;
 import java.math.BigDecimal;
 import java.util.Set;
 
-import javax.annotation.Nullable;
-
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
