@@ -142,6 +142,10 @@ public class SpringDataTableGenerator extends AbstractProcessor {
 				continue;
 			}
 
+			if (fieldElement.getModifiers().contains(Modifier.STATIC)) {
+				continue;
+			}
+
 			if (fieldElement.getAnnotation(Transient.class) != null) {
 				continue;
 			}
