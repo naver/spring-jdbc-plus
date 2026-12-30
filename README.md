@@ -28,7 +28,7 @@
 
     dependencies {
         implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
-        implementation("com.navercorp.spring:spring-boot-starter-data-jdbc-plus-sql:4.0.1")
+        implementation("com.navercorp.spring:spring-boot-starter-data-jdbc-plus-sql:4.1.0")
     }
     ```
 
@@ -38,7 +38,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.1</version>
+        <version>4.1.0</version>
         <relativePath/>
     </parent>
 
@@ -50,7 +50,7 @@
     <dependency>
         <groupId>com.navercorp.spring</groupId>
         <artifactId>spring-boot-starter-data-jdbc-plus-sql</artifactId>
-        <version>4.0.1</version>
+        <version>4.1.0</version>
     </dependency>
     ```
 
