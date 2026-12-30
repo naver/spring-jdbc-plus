@@ -73,6 +73,22 @@ public class PlainProductRepositoryTest {
 	}
 
 	@Test
+	void streamAllByTypedPropertyPathQuery() {
+		// given
+		sut.insertAll(products);
+		Query query = Query.query(
+			Criteria.where(PlainProduct::getProductName).is("product1")
+				.and(PlainProduct::getId).is(1L)
+		);
+
+		// when
+		try (Stream<PlainProduct> actual = sut.streamAll(query)) {
+			// then
+			then(actual).extracting(PlainProduct::getId).containsExactly(1L);
+		}
+	}
+
+	@Test
 	void streamAllWithSorting() {
 		// given
 		sut.insertAll(products);
