@@ -41,6 +41,7 @@ class SqlContext implements SqlContexts {
 	private final Table table;
 
 	SqlContext(RelationalPersistentEntity<?> entity) {
+
 		this.entity = entity;
 		this.table = getEntityTable(entity);
 	}
