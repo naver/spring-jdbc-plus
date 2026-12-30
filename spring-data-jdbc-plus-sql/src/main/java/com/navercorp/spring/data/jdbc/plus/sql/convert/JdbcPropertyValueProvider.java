@@ -35,6 +35,7 @@ import com.navercorp.spring.data.jdbc.plus.support.convert.PropertyPathUtils;
  * Verified: c0803ddafef7a4bc4ec070df6581d46c4d59ff4a
  */
 class JdbcPropertyValueProvider implements PropertyValueProvider<RelationalPersistentProperty> {
+
 	private final AggregatePath basePath;
 	private final RowDocument rowDocument;
 
@@ -55,8 +56,7 @@ class JdbcPropertyValueProvider implements PropertyValueProvider<RelationalPersi
 	}
 
 	/**
-	 * Returns whether the underlying source contains a data source
-	 * for the given {@link RelationalPersistentProperty}.
+	 * Returns whether the underlying source contains a data source for the given {@link RelationalPersistentProperty}.
 	 *
 	 * @param property
 	 * @return

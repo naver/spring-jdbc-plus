@@ -1387,16 +1387,20 @@ public class AggregateResultJdbcConverter extends MappingJdbcConverter {
 	 * COPY OF {@link MappingRelationalConverter.ConvertingParameterValueProvider}
 	 */
 	class ConvertingParameterValueProvider<P extends PersistentProperty<P>> implements ParameterValueProvider<P> {
-		private final Function<Parameter<?, P>, @Nullable Object> delegate;
 
-		ConvertingParameterValueProvider(Function<Parameter<?, P>, @Nullable Object> delegate) {
+		private final Function<Parameter<?, P>, Object> delegate;
+
+		ConvertingParameterValueProvider(Function<Parameter<?, P>, Object> delegate) {
+
 			Assert.notNull(delegate, "Delegate must not be null");
+
 			this.delegate = delegate;
 		}
 
+		@Override
 		@SuppressWarnings("unchecked")
 		public <T> @Nullable T getParameterValue(Parameter<T, P> parameter) {
-			return (T)AggregateResultJdbcConverter.this.readValue(this.delegate.apply(parameter), parameter.getType());
+			return (T) readValue(delegate.apply(parameter), parameter.getType());
 		}
 	}
 }

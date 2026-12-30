@@ -203,7 +203,6 @@ public class JdbcPlusDataAccessStrategy extends DelegatingDataAccessStrategy {
 	private Class<?> getBaseType(PersistentPropertyPath<RelationalPersistentProperty> propertyPath) {
 
 		RelationalPersistentProperty baseProperty = propertyPath.getBaseProperty();
-
 		Assert.notNull(baseProperty, "The base property must not be null");
 
 		return baseProperty.getOwner().getType();

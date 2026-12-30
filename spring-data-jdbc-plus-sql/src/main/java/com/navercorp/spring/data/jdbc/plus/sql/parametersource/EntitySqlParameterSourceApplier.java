@@ -131,24 +131,18 @@ class EntitySqlParameterSourceApplier {
 	 *
 	 * @param <T>
 	 */
-	@SuppressWarnings("unchecked")
 	private static class NoValuePropertyAccessor<T> implements PersistentPropertyAccessor<T> {
 
 		private static final NoValuePropertyAccessor<?> INSTANCE = new NoValuePropertyAccessor<>();
 
-		/**
-		 * Instance no value property accessor.
-		 *
-		 * @param <T> the type parameter
-		 * @return the no value property accessor
-		 */
+		@SuppressWarnings("unchecked")
 		static <T> NoValuePropertyAccessor<T> instance() {
 			return (NoValuePropertyAccessor<T>) INSTANCE;
 		}
 
 		@Override
 		public void setProperty(PersistentProperty<?> property, @Nullable Object value) {
-			throw new UnsupportedOperationException("Cannot set value on 'null' target object.");
+			throw new UnsupportedOperationException("Cannot set value on 'null' target object");
 		}
 
 		@Override
