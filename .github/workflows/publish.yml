@@ -8,67 +8,80 @@ on:
         required: true
         default: 'default'
         type: string
+      exclude:
+        description: "Space separated artifactIds to exclude from the bundle (e.g. already published modules)"
+        required: false
+        default: ''
+        type: string
 
 jobs:
-  spring-boot-autoconfigure-data-jdbc-plus:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-boot-autoconfigure-data-jdbc-plus'
-      target-ref: ${{ github.event.inputs.tag }}
+  publish:
+    name: Publish artifacts as a single bundle
+    runs-on: ubuntu-latest
 
-  spring-boot-starter-data-jdbc-plus-repository:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-boot-starter-data-jdbc-plus-repository'
-      target-ref: ${{ github.event.inputs.tag }}
+    env:
+      BUNDLE_MODULE: spring-jdbc-plus-commons
+      MODULES: >-
+        spring-jdbc-plus-commons
+        spring-jdbc-plus-support
+        spring-data-jdbc-plus-support
+        spring-data-jdbc-plus-sql
+        spring-data-jdbc-plus-repository
+        spring-data-plus-sql-gen
+        spring-boot-autoconfigure-data-jdbc-plus
+        spring-boot-starter-data-jdbc-plus-sql
+        spring-boot-starter-data-jdbc-plus-repository
 
-  spring-boot-starter-data-jdbc-plus-sql:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-boot-starter-data-jdbc-plus-sql'
-      target-ref: ${{ github.event.inputs.tag }}
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag }}
 
-  spring-data-jdbc-plus-repository:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-data-jdbc-plus-repository'
-      target-ref: ${{ github.event.inputs.tag }}
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: '25'
 
-  spring-data-jdbc-plus-sql:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-data-jdbc-plus-sql'
-      target-ref: ${{ github.event.inputs.tag }}
+      - name: Verify source integrity
+        run: |
+          tasks=""
+          for module in $MODULES; do
+            tasks="$tasks $module:clean $module:build"
+          done
+          ./gradlew $tasks -x check
 
-  spring-data-jdbc-plus-support:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-data-jdbc-plus-support'
-      target-ref: ${{ github.event.inputs.tag }}
+      - name: Stage artifacts
+        run: |
+          tasks=""
+          for module in $MODULES; do
+            tasks="$tasks $module:publish"
+          done
+          ./gradlew $tasks
 
-  spring-data-plus-sql-gen:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-data-plus-sql-gen'
-      target-ref: ${{ github.event.inputs.tag }}
+      - name: Merge staged artifacts into a single bundle
+        run: |
+          target="$BUNDLE_MODULE/build/staging-deploy"
+          for module in $MODULES; do
+            if [ "$module" != "$BUNDLE_MODULE" ]; then
+              cp -R "$module/build/staging-deploy/." "$target/"
+            fi
+          done
+          for artifact in ${{ github.event.inputs.exclude }}; do
+            rm -rf "$target/com/navercorp/spring/$artifact"
+          done
+          find "$target" -name "*.pom" | sort
 
-  spring-jdbc-plus-commons:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-jdbc-plus-commons'
-      target-ref: ${{ github.event.inputs.tag }}
-
-  spring-jdbc-plus-support:
-    uses: ./.github/workflows/publish-module.yml
-    secrets: inherit
-    with:
-      target-module: 'spring-jdbc-plus-support'
-      target-ref: ${{ github.event.inputs.tag }}
+      - name: Publish bundle
+        run: |
+          ./gradlew $BUNDLE_MODULE:jreleaserConfig $BUNDLE_MODULE:jreleaserDeploy
+        env:
+          JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+          JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+          JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+          JRELEASER_NEXUS2_USERNAME: ${{ secrets.JRELEASER_CENTRAL_USERNAME }}
+          JRELEASER_NEXUS2_PASSWORD: ${{ secrets.JRELEASER_CENTRAL_PASSWORD }}
+          JRELEASER_MAVENCENTRAL_USERNAME: ${{ secrets.JRELEASER_CENTRAL_USERNAME }}
+          JRELEASER_MAVENCENTRAL_PASSWORD: ${{ secrets.JRELEASER_CENTRAL_PASSWORD }}
+          JRELEASER_GITHUB_TOKEN: ${{ secrets.JRELEASER_GITHUB_TOKEN }}
