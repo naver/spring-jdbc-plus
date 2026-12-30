@@ -42,8 +42,8 @@ import org.springframework.jdbc.core.namedparam.AbstractSqlParameterSource;
 class SqlIdentifierParameterSource
 	extends AbstractSqlParameterSource
 	implements MutableSqlIdentifierParameterSource {
-	private final Set<SqlIdentifier> identifiers = new HashSet<>();
-	private final Map<String, @Nullable Object> namesToValues = new HashMap<>();
+	private final Set<SqlIdentifier> identifiers = new HashSet<>(16, 1f);
+	private final Map<String, Object> namesToValues = new HashMap<>(16, 1f);
 
 	public void addValue(SqlIdentifier paramName, JdbcValue jdbcValue) {
 		addValue(paramName, jdbcValue.getValue(), jdbcValue.getJdbcType().getVendorTypeNumber());

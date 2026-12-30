@@ -16,6 +16,14 @@ public abstract class BindParameterNameSanitizer {
 	private static final Pattern parameterPattern = Pattern.compile("\\W");
 
 	public static String sanitize(String rawName) {
-		return parameterPattern.matcher(rawName).replaceAll("");
+
+		for (int i = 0; i < rawName.length(); i++) {
+			char ch = rawName.charAt(i);
+			if ((ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '_') {
+				return parameterPattern.matcher(rawName).replaceAll("");
+			}
+		}
+
+		return rawName;
 	}
 }

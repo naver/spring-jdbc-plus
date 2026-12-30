@@ -306,9 +306,15 @@ public class SqlGenerator {
 		Condition condition = buildConditionForBackReference(parentIdentifier, table);
 		SelectBuilder.SelectWhereAndOr withWhereClause = builder.where(condition);
 
-		Select select = ordered //
-			? withWhereClause.orderBy(table.column(keyColumn.name()).as(keyColumn.alias())).build() //
-			: withWhereClause.build();
+		Select select;
+		if (ordered) {
+
+			Assert.isTrue(keyColumn != null, "KeyColumn must not be null");
+
+			select = withWhereClause.orderBy(table.column(keyColumn.name()).as(keyColumn.alias())).build();
+		} else {
+			select = withWhereClause.build();
+		}
 
 		return render(select);
 	}
@@ -317,11 +323,10 @@ public class SqlGenerator {
 
 		Condition condition = null;
 		for (SqlIdentifier backReferenceColumn : parentIdentifier.toMap().keySet()) {
-			Assert.isTrue(
-				!SqlIdentifier.EMPTY.equals(backReferenceColumn),
+
+			Assert.isTrue(!SqlIdentifier.EMPTY.equals(backReferenceColumn),
 				"An empty SqlIdentifier can't be used in condition. "
-					+ "Make sure that all composite primary keys are defined in the query"
-			);
+					+ "Make sure that all composite primary keys are defined in the query");
 
 			Condition newCondition = table.column(backReferenceColumn)
 				.isEqualTo(getBindMarker(backReferenceColumn));
@@ -718,23 +723,19 @@ public class SqlGenerator {
 	}
 
 	private Condition equalityIdWhereCondition() {
-
-		Condition aggregate = null;
-		for (Column column : getIdColumns()) {
-
-			Comparison condition = column.isEqualTo(getBindMarker(column.getName()));
-			aggregate = aggregate == null ? condition : aggregate.and(condition);
-		}
-
-		Assert.state(aggregate != null, "We need at least one id column");
-
-		return aggregate;
+		return equalityIdWhereCondition(getIdColumns());
 	}
 
 	private Condition equalityDmlIdWhereCondition() {
+		return equalityIdWhereCondition(getDmlIdColumns());
+	}
+
+	private Condition equalityIdWhereCondition(Iterable<Column> columns) {
+
+		Assert.isTrue(columns.iterator().hasNext(), "Identifier columns must not be empty");
 
 		Condition aggregate = null;
-		for (Column column : getDmlIdColumns()) {
+		for (Column column : columns) {
 
 			Comparison condition = column.isEqualTo(getBindMarker(column.getName()));
 			aggregate = aggregate == null ? condition : aggregate.and(condition);
@@ -777,7 +778,7 @@ public class SqlGenerator {
 	}
 
 	private SelectBuilder.SelectWhere selectBuilder() {
-		return selectBuilder(Collections.emptyList());
+		return selectBuilder(Collections.emptyList(), Query.empty());
 	}
 
 	private SelectBuilder.SelectWhere selectBuilder(Query query) {
@@ -1245,11 +1246,8 @@ public class SqlGenerator {
 		AggregatePath.TableInfo parentPathTableInfo = parentPath.getTableInfo();
 		Table subSelectTable = Table.create(parentPathTableInfo.qualifiedTableName());
 
-		Map<AggregatePath, Column> selectFilterColumns = new TreeMap<>();
-		parentPathTableInfo.effectiveIdColumnInfos().forEach( //
-			(ap, ci) -> //
-				selectFilterColumns.put(ap, subSelectTable.column(ci.name())) //
-		);
+		Map<AggregatePath, Column> selectFilterColumns = parentPathTableInfo.effectiveIdColumnInfos()
+			.toMap(subSelectTable);
 
 		Condition innerCondition;
 
@@ -1346,6 +1344,8 @@ public class SqlGenerator {
 				: insertWithValues).values(getBindMarker(cn));
 		}
 
+		Assert.state(insertWithValues != null, "InsertWithValues must not be null");
+
 		return render(insertWithValues.build());
 	}
 
@@ -1369,7 +1369,7 @@ public class SqlGenerator {
 		List<AssignValue> assignments = columns.getUpdatableColumns() //
 			.stream() //
 			.map(this::assignColumnValue) //
-			.toList();
+			.collect(Collectors.toList());
 
 		return Update.builder() //
 			.table(table) //
@@ -1419,9 +1419,8 @@ public class SqlGenerator {
 			.from(table);
 		Delete delete;
 
-		Map<AggregatePath, Column> columns = new TreeMap<>();
 		AggregatePath.ColumnInfos columnInfos = path.getTableInfo().backReferenceColumnInfos();
-		columnInfos.forEach((ag, ci) -> columns.put(ag, table.column(ci.name())));
+		Map<AggregatePath, Column> columns = columnInfos.toMap(table);
 
 		if (isFirstNonRoot(path)) {
 
@@ -1718,7 +1717,7 @@ public class SqlGenerator {
 		));
 
 		RelationalPersistentEntity<?> embeddedEntity = mappingContext
-			.getRequiredPersistentEntity(propertyToSortBy.getTypeInformation());
+			.getRequiredPersistentEntity(propertyToSortBy.getType());
 		return embeddedEntity.getRequiredPersistentProperty(extractFieldNameFromEmbeddedProperty(order))
 			.getColumnName();
 	}
@@ -1759,10 +1758,10 @@ public class SqlGenerator {
 		for (PersistentPropertyPath<RelationalPersistentProperty> path : mappingContext
 			.findPersistentPropertyPaths(entity.getType(), p -> true)) {
 
-			AggregatePath aggregatePath = mappingContext.getAggregatePath(path);
+			AggregatePath extPath = mappingContext.getAggregatePath(path);
 
 			// add a join if necessary
-			Join join = getJoin(aggregatePath);
+			Join join = getJoin(extPath);
 			if (join != null) {
 				joins.add(join);
 			}
